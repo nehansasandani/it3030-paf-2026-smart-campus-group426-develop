@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import api from '../utils/axiosConfig';
 import { useAuth } from '../context/AuthContext';
 
@@ -29,8 +30,16 @@ const getTimeAgo = (value) => {
   return `${diffDays} day${diffDays > 1 ? 's' : ''} ago`;
 };
 
+const getNotificationKind = (type) => {
+  if (type?.includes('BOOKING')) return 'BOOKING';
+  if (type?.includes('TICKET')) return 'TICKET';
+  if (type === 'NEW_COMMENT') return 'COMMENT';
+  return 'GENERAL';
+};
+
 const NotificationBell = () => {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [notifications, setNotifications] = useState([]);
@@ -93,6 +102,23 @@ const NotificationBell = () => {
     }
   };
 
+  const handleNotificationClick = async (item) => {
+    if (!item.read) {
+      handleMarkAsRead(item.id);
+    }
+
+    const kind = getNotificationKind(item.type);
+    if (kind === 'BOOKING') {
+      navigate('/bookings');
+      setOpen(false);
+      return;
+    }
+
+    // Ticket/comment IDs may reference deleted items, so route via Notifications page.
+    navigate('/notifications');
+    setOpen(false);
+  };
+
   const handleMarkAllAsRead = async () => {
     if (!unreadNotifications.length) {
       return;
@@ -111,15 +137,22 @@ const NotificationBell = () => {
   };
 
   const handleDelete = async (id) => {
+    const deletingId = id;
+    if (!deletingId) {
+      return;
+    }
+
+    setError('');
+    const target = notifications.find((item) => item.id === deletingId);
+    setNotifications((prev) => prev.filter((item) => item.id !== deletingId));
+    if (target && !target.read) {
+      setUnreadCount((prev) => Math.max(prev - 1, 0));
+    }
+
     try {
-      const target = notifications.find((item) => item.id === id);
-      await api.delete(`/notifications/${id}`);
-      setNotifications((prev) => prev.filter((item) => item.id !== id));
-      if (target && !target.read) {
-        setUnreadCount((prev) => Math.max(prev - 1, 0));
-      }
+      await api.delete(`/notifications/${deletingId}`);
     } catch (requestError) {
-      setError('Could not delete notification');
+      // Best-effort delete: keep UI clean even if backend item is already gone.
     }
   };
 
@@ -170,7 +203,7 @@ const NotificationBell = () => {
                   <button
                     type="button"
                     className="notification__content"
-                    onClick={() => handleMarkAsRead(item.id)}
+                    onClick={() => handleNotificationClick(item)}
                   >
                     <p className="notification__title">{item.title}</p>
                     <p className="notification__message">{item.message}</p>
@@ -195,6 +228,23 @@ const NotificationBell = () => {
               ))}
             </ul>
           )}
+
+          <div className="notification__footer">
+            <button
+              type="button"
+              className="notification__footer-link"
+              onClick={() => { navigate('/notifications'); setOpen(false); }}
+            >
+              View all notifications →
+            </button>
+            <button
+              type="button"
+              className="notification__footer-subtle"
+              onClick={() => { navigate('/notifications/preferences'); setOpen(false); }}
+            >
+              {user?.role === 'ADMIN' ? '⚙ Ticket Notification Preference' : '⚙ Notification Preferences'}
+            </button>
+          </div>
         </div>
       )}
     </div>

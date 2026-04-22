@@ -1,102 +1,89 @@
-import { useEffect, useState } from 'react';
-import api from '../utils/axiosConfig';
+import React, { useState } from 'react';
+import BookingList from '../components/bookings/BookingList';
+import BookingForm from '../components/bookings/BookingForm';
+import AdminBookingReview from '../components/bookings/AdminBookingReview';
 import { useAuth } from '../context/AuthContext';
-import ResourcesSidebar from '../components/ResourcesSidebar';
+import '../components/bookings/Bookings.css';
 
 const BookingsPage = () => {
-  const { user } = useAuth();
-  const [bookings, setBookings] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [toast, setToast] = useState({ type: '', message: '' });
+    const { user } = useAuth();
+    const isAdmin = user?.role === 'ADMIN';
 
-  const loadBookings = async () => {
-    if (!user) {
-      setLoading(false);
-      return;
-    }
+    const [showForm, setShowForm] = useState(false);
+    const [editBooking, setEditBooking] = useState(null);
+    const [reviewBooking, setReviewBooking] = useState(null);
+    const [statusFilter, setStatusFilter] = useState('ALL');
 
-    try {
-      const endpoint = user.role === 'ADMIN' ? '/bookings' : '/bookings/me';
-      const response = await api.get(endpoint);
-      setBookings(response.data || []);
-    } catch {
-      setToast({ type: 'error', message: 'Failed to load bookings' });
-    } finally {
-      setLoading(false);
-    }
-  };
+    // Using a key trick to force the BookingList component to remount and fetch fresh data
+    const [refreshKey, setRefreshKey] = useState(0);
 
-  useEffect(() => {
-    loadBookings();
-  }, [user]);
+    const triggerRefresh = () => setRefreshKey(prev => prev + 1);
 
-  const reviewBooking = async (bookingId, status) => {
-    try {
-      await api.patch(`/bookings/${bookingId}/status`, { status, reason: status === 'REJECTED' ? 'Admin review' : 'Approved by admin' });
-      setToast({ type: 'success', message: `Booking ${status.toLowerCase()} successfully` });
-      await loadBookings();
-    } catch {
-      setToast({ type: 'error', message: 'Failed to update booking' });
-    }
-  };
+    const handleCreateNew = () => {
+        setEditBooking(null);
+        setShowForm(true);
+    };
 
-  return (
-    <div className="resources-shell">
-      <ResourcesSidebar />
-      <main className="resources-shell__content">
-        <section className="resources-hero">
-          <div>
-            <h1>{user?.role === 'ADMIN' ? 'Booking Management' : 'My Bookings'}</h1>
-            <p>{user?.role === 'ADMIN' ? 'Review all resource booking requests and control approvals.' : 'Track your submitted booking requests and their current status.'}</p>
-          </div>
-        </section>
+    const handleEdit = (booking) => {
+        setEditBooking(booking);
+        setShowForm(true);
+    };
 
-        {toast.message && <div className={`toast toast--${toast.type}`}>{toast.message}</div>}
+    const handleReview = (booking) => {
+        setReviewBooking(booking);
+    };
 
-        {!user ? (
-          <div className="resources-empty">Please sign in to view booking details.</div>
-        ) : loading ? (
-          <div className="resources-empty">Loading bookings...</div>
-        ) : bookings.length === 0 ? (
-          <div className="resources-empty">No bookings available yet.</div>
-        ) : (
-          <div className="booking-table-wrap">
-            <table className="booking-table">
-              <thead>
-                <tr>
-                  <th>Resource</th>
-                  {user.role === 'ADMIN' && <th>User</th>}
-                  <th>Date</th>
-                  <th>Time</th>
-                  <th>Purpose</th>
-                  <th>Status</th>
-                  {user.role === 'ADMIN' && <th>Actions</th>}
-                </tr>
-              </thead>
-              <tbody>
-                {bookings.map((booking) => (
-                  <tr key={booking.id}>
-                    <td>{booking.resourceName}</td>
-                    {user.role === 'ADMIN' && <td>{booking.userName || booking.userEmail}</td>}
-                    <td>{booking.bookingDate}</td>
-                    <td>{booking.startTime} - {booking.endTime}</td>
-                    <td>{booking.purpose}</td>
-                    <td><span className={`status-pill status-pill--table status-pill--${booking.status.toLowerCase()}`}>{booking.status}</span></td>
-                    {user.role === 'ADMIN' && (
-                      <td className="booking-table__actions">
-                        <button type="button" className="resource-card__icon-btn" onClick={() => reviewBooking(booking.id, 'APPROVED')}>✓</button>
-                        <button type="button" className="resource-card__icon-btn resource-card__icon-btn--danger" onClick={() => reviewBooking(booking.id, 'REJECTED')}>✕</button>
-                      </td>
-                    )}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </main>
-    </div>
-  );
+    return (
+        <div className="booking-container">
+            <div className="booking-header">
+                <div>
+                    <h1>Facility Bookings</h1>
+                    <p style={{color: '#6b7280', marginTop: '0.5rem'}}>Manage and track resource reservations</p>
+                </div>
+                <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
+                    <select 
+                        value={statusFilter} 
+                        onChange={(e) => setStatusFilter(e.target.value)}
+                        style={{ padding: '0.5rem', borderRadius: '4px', border: '1px solid #ccc' }}
+                    >
+                        <option value="ALL">All Statuses</option>
+                        <option value="PENDING">Pending</option>
+                        <option value="APPROVED">Approved</option>
+                        <option value="REJECTED">Rejected</option>
+                        <option value="CANCELLED">Cancelled</option>
+                    </select>
+                    <button className="btn-primary" onClick={handleCreateNew}>
+                        + Request Booking
+                    </button>
+                </div>
+            </div>
+
+            <BookingList 
+                key={refreshKey}
+                isAdmin={isAdmin} 
+                currentUser={user}
+                onEdit={handleEdit} 
+                onReview={handleReview} 
+                statusFilter={statusFilter}
+            />
+
+            {showForm && (
+                <BookingForm 
+                    initialData={editBooking}
+                    onClose={() => setShowForm(false)}
+                    onRefresh={triggerRefresh}
+                />
+            )}
+
+            {reviewBooking && (
+                <AdminBookingReview 
+                    booking={reviewBooking}
+                    onClose={() => setReviewBooking(null)}
+                    onRefresh={triggerRefresh}
+                />
+            )}
+        </div>
+    );
 };
 
 export default BookingsPage;

@@ -1,65 +1,60 @@
 package com.smartcampus.backend.controller;
 
-import com.smartcampus.backend.dto.request.ResourceRequest;
-import com.smartcampus.backend.dto.response.AnalyticsResponse;
 import com.smartcampus.backend.model.Resource;
-import com.smartcampus.backend.model.ResourceStatus;
-import com.smartcampus.backend.model.ResourceType;
 import com.smartcampus.backend.services.ResourceService;
-import jakarta.validation.Valid;
-import org.springframework.beans.factory.annotation.Autowired;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/resources")
-@CrossOrigin(origins = "http://localhost:5173")
+@RequiredArgsConstructor
+@CrossOrigin(origins = "*")
 public class ResourceController {
 
-    @Autowired
-    private ResourceService resourceService;
+    private final ResourceService resourceService;
 
     @GetMapping
-    public ResponseEntity<List<Resource>> getAllResources(
-            @RequestParam(required = false) String search,
-            @RequestParam(required = false) ResourceType type,
-            @RequestParam(required = false) ResourceStatus status,
-            @RequestParam(required = false) String location,
-            @RequestParam(required = false) Integer minCapacity
-    ) {
-        return ResponseEntity.ok(resourceService.getAll(search, type, status, location, minCapacity));
+    public List<Resource> getAllResources() {
+        return resourceService.getAllResources();
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<Resource> getResource(@PathVariable String id) {
-        return ResponseEntity.ok(resourceService.getById(id));
-    }
-
-    @GetMapping("/analytics/overview")
-    @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<AnalyticsResponse> getAnalytics() {
-        return ResponseEntity.ok(resourceService.getAnalytics());
+    public ResponseEntity<Resource> getResourceById(@PathVariable String id) {
+        Resource resource = resourceService.getResourceById(id);
+        return resource != null ? ResponseEntity.ok(resource) : ResponseEntity.notFound().build();
     }
 
     @PostMapping
-    @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<Resource> createResource(@Valid @RequestBody ResourceRequest request) {
-        return ResponseEntity.ok(resourceService.create(request));
+    public Resource createResource(@RequestBody Resource resource) {
+        return resourceService.createResource(resource);
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<Resource> updateResource(@PathVariable String id, @Valid @RequestBody ResourceRequest request) {
-        return ResponseEntity.ok(resourceService.update(id, request));
+    public ResponseEntity<Resource> updateResource(@PathVariable String id, @RequestBody Resource resourceDetails) {
+        Resource updatedResource = resourceService.updateResource(id, resourceDetails);
+        return updatedResource != null ? ResponseEntity.ok(updatedResource) : ResponseEntity.notFound().build();
     }
 
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Void> deleteResource(@PathVariable String id) {
-        resourceService.delete(id);
+        resourceService.deleteResource(id);
         return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/search")
+    public List<Resource> searchResources(
+            @RequestParam(required = false) String type,
+            @RequestParam(required = false) Integer capacity,
+            @RequestParam(required = false) String location) {
+        return resourceService.searchResources(type, capacity, location);
+    }
+
+    @GetMapping("/analytics")
+    public Map<String, Object> getAnalytics() {
+        return resourceService.getUsageAnalytics();
     }
 }

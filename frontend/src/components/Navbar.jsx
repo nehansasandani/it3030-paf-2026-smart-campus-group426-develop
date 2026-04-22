@@ -1,4 +1,4 @@
-import { Link, NavLink } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { useMemo, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import NotificationBell from './NotificationBell';
@@ -6,13 +6,41 @@ import NotificationBell from './NotificationBell';
 const Navbar = () => {
   const [openMenu, setOpenMenu] = useState(false);
   const { user, login, logout } = useAuth();
+  const location = useLocation();
 
-  const navLinks = useMemo(() => [
-    { label: 'Home', to: '/' },
-    { label: 'Resources', to: '/resources' },
-    { label: 'Bookings', to: '/bookings' },
-    { label: 'Admin', to: '/admin', adminOnly: true },
-  ], []);
+  const navLinks = useMemo(() => {
+    const isAdmin = user?.role === 'ADMIN';
+    const isTech = user?.role === 'TECHNICIAN';
+    const path = location.pathname;
+    
+    const links = [
+      { label: 'Home', href: '/', active: path === '/' },
+      { label: 'Facilities', href: '/resources', active: path === '/resources' },
+      { label: 'Bookings', href: '/bookings', active: path.startsWith('/bookings') },
+    ];
+
+    // Tickets Navigation
+    links.push({ 
+      label: 'Tickets', 
+      href: isAdmin ? '/admin-ticketing' : (isTech ? '/tickets/assigned' : '/tickets'),
+      active: path.startsWith('/tickets') || path === '/admin-ticketing'
+    });
+
+    // Dashboard/Analytics (Only for Admin & Tech)
+    if (isAdmin || isTech) {
+      links.push({ 
+        label: 'Dashboard', 
+        href: '/analytics', 
+        active: path === '/analytics'
+      });
+    }
+
+    if (isAdmin) {
+      links.push({ label: 'Admin Panel', href: '/admin', active: path === '/admin' });
+    }
+
+    return links;
+  }, [user?.role, location.pathname]);
 
   const initials = user?.name
     ? user.name
@@ -42,16 +70,17 @@ const Navbar = () => {
 
         {/* Nav Links */}
         <ul className="navbar__nav" role="menubar">
-          {navLinks.filter((link) => !link.adminOnly || user?.role === 'ADMIN').map((link) => (
+          {navLinks.map((link) => (
             <li key={link.label} role="none">
-              <NavLink
-                to={link.to}
-                className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}
+              <Link
+                to={link.href}
+                className={`nav-link${link.active ? ' active' : ''}`}
                 role="menuitem"
-                id={`nav-${link.label.toLowerCase()}`}
+                id={`nav-${link.label.toLowerCase().replace(' ', '-')}`}
+                aria-current={link.active ? 'page' : undefined}
               >
                 {link.label}
-              </NavLink>
+              </Link>
             </li>
           ))}
         </ul>
